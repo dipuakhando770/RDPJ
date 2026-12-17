@@ -1,0 +1,76 @@
+name: Android Emulator Lab - 3 Devices
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator-test:
+    name: Android Emulator ${{ matrix.device }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        device: [1, 2, 3]
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Launch Android Emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_7_pro
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-boot-timeout: 600
+          emulator-options: >-
+            -no-window
+            -gpu swiftshader_indirect
+            -no-snapshot
+            -noaudio
+            -no-boot-anim
+          disable-animations: true
+
+          script: |
+            echo "Checking Android Emulator ${{ matrix.device }}"
+
+            adb wait-for-device
+
+            adb shell getprop ro.build.version.release
+
+            adb shell getprop ro.build.version.sdk
+
+            echo "Checking Google Play Store"
+
+            adb shell pm path com.android.vending
+
+            echo "Checking Google Play Services"
+
+            adb shell pm path com.google.android.gms
+
+            echo "Emulator ${{ matrix.device }} is ready"
+
+            if [ -f "./gradlew" ]; then
+              chmod +x ./gradlew
+              ./gradlew connectedCheck
+            else
+              echo "No Gradle project found."
+              echo "Emulator boot verification completed."
+            fi
