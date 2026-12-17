@@ -1,0 +1,82 @@
+name: Android Studio Windows Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Build type"
+        required: true
+        type: choice
+        options:
+          - debug
+          - release
+
+permissions:
+  contents: read
+
+jobs:
+  android-build:
+    name: Android Studio Build
+    runs-on: windows-2025
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout Project
+        uses: actions/checkout@v4
+
+      - name: Setup JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Packages
+        shell: pwsh
+        run: |
+          sdkmanager --install `
+            "platform-tools" `
+            "platforms;android-35" `
+            "build-tools;35.0.0" `
+            "cmdline-tools;latest"
+
+          sdkmanager --licenses |
+            Out-Null
+
+      - name: Verify Android Environment
+        shell: pwsh
+        run: |
+          java -version
+          adb version
+          sdkmanager --list_installed
+
+      - name: Grant Gradle Permission
+        shell: pwsh
+        run: |
+          if (Test-Path "./gradlew") {
+            git config core.filemode false
+          } else {
+            throw "Gradle wrapper not found."
+          }
+
+      - name: Build Debug APK
+        if: inputs.build_type == 'debug'
+        shell: pwsh
+        run: |
+          .\gradlew.bat assembleDebug --no-daemon
+
+      - name: Build Release APK
+        if: inputs.build_type == 'release'
+        shell: pwsh
+        run: |
+          .\gradlew.bat assembleRelease --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-${{ inputs.build_type }}-apk
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 7
